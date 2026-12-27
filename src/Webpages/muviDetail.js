@@ -5,7 +5,7 @@ import 'swiper/swiper-bundle.css'; // Import Swiper styles
 import List from '../components/List';
 import MovieProfile from '../components/MovieProfile';
 import SelectedDetail from '../components/SingleDescription';
-import { fetchSingleData, getSeasonTrailer, getEpisode } from '../utils';
+import { fetchSingleData, getSeasonTrailer, getEpisode, EMBED_SANDBOX, getResume } from '../utils';
 import SeasonDeet from '../components/SeasonDeet';
 import TrailerDiv from '../components/TrailerDiv';
 import LoadingSpinner from '../components/Spinner';
@@ -82,6 +82,9 @@ const MediaPanel = ({ activeMedia, selectedServer, showSeason, movieId, seasonDa
                                 className={`w-full rounded-lg h-[40vh] ${isHeightTwiceWidth ? 'md:h-[30vh]' : 'md:h-[50vh]'}`}
                                 src={`https://www.youtube.com/embed/${selectedTrailer.key}`}
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                sandbox={EMBED_SANDBOX}
+                                referrerPolicy="no-referrer"
+                                scrolling="no"
                                 allowFullScreen
                                 title="Selected Trailer"
                             />
@@ -125,6 +128,9 @@ const MediaPanel = ({ activeMedia, selectedServer, showSeason, movieId, seasonDa
                                 className={`w-full rounded-2xl h-[40vh] ${isHeightTwiceWidth ? 'md:h-[30vh]' : 'md:h-[50vh]'}`}
                                 src={embedSrc}
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                sandbox={selectedServer === 'server2' ? undefined : EMBED_SANDBOX}
+                                referrerPolicy="no-referrer"
+                                scrolling="no"
                                 allowFullScreen
                                 title="Media Player"
                             />
@@ -189,7 +195,8 @@ const MuviDetail = () => {
         // CRITICAL FIX: Regardless of whether the API was called, we ensure 
         // setShowSeason(true) is called if a season is selected, guaranteeing 
         // the UI always enters the season view correctly.
-        setShowSeason(!showSeason);
+        setSeasonData(movie);
+        setShowSeason(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -217,6 +224,18 @@ const MuviDetail = () => {
         getDetail();
     }, [query, zuery]);
     const head= query==='movie'?'Movies':'Tv Shows';
+
+    // AUTO-RESUME: when opening a TV show, jump straight to the last-watched season.
+    const resumeShow = query === 'tv' && data[0] ? getResume(data[0].id) : null;
+    useEffect(() => {
+        if (query !== 'tv' || !data[0] || seasonData || !data[0].seasons) return;
+        const res = getResume(data[0].id);
+        if (!res) return;
+        const season = data[0].seasons.find((s) => s.season_number === res.season);
+        if (season) {
+            handleSetSeason(season);
+        }
+    }, [query, data, seasonData, showSeason]);
 
     // Scroll to the top of the page when data changes
     useEffect(() => {
@@ -300,7 +319,37 @@ const MuviDetail = () => {
                         
                         {/* 1. Season Selector List (Takes half width on large screens) */}
                         <div className="w-full md:w-1/2">
-                            <h1 className='text-amber-300 ml-2 font-serif font-extralight text-[5vw] md:text-[2vw]'>Seasons</h1>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <h1 className='text-amber-300 ml-2 font-serif font-extralight text-[5vw] md:text-[2vw]'>Seasons</h1>
+                                {/* Compact season picker */}
+                                <select
+                                    className="ml-2 rounded-full bg-slate-800 px-4 py-2 text-sm text-amber-100 ring-1 ring-white/10 focus:outline-none focus:ring-amber-400"
+                                    value={seasonData ? seasonData.season_number : ''}
+                                    onChange={(e) => {
+                                        const season = data[0].seasons.find((s) => String(s.season_number) === e.target.value);
+                                        if (season) handleSetSeason(season);
+                                    }}
+                                    aria-label="Select season"
+                                >
+                                    <option value="" disabled>Select a season…</option>
+                                    {data[0].seasons.map((s) => (
+                                        <option key={s.id} value={s.season_number}>Season {s.season_number}</option>
+                                    ))}
+                                </select>
+                                {/* Continue watching */}
+                                {resumeShow && resumeShow.episode && (
+                                    <button
+                                        type="button"
+                                        className="rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 shadow-md transition-all hover:bg-amber-300"
+                                        onClick={() => {
+                                            const season = data[0].seasons.find((s) => s.season_number === resumeShow.season);
+                                            if (season) handleSetSeason(season);
+                                        }}
+                                    >
+                                        ▶ Continue S{resumeShow.season} E{resumeShow.episode}
+                                    </button>
+                                )}
+                            </div>
                             <div className="relative z-10 w-full py-6 overflow-x-auto scrollbar-hide">
                                 <div 
                                     className="absolute top-12 h-36 rounded-full border-t border-slate-600/40 pointer-events-none" 
@@ -312,7 +361,7 @@ const MuviDetail = () => {
                                     {data[0].seasons.map((movie) => (
                                         <div
                                             key={movie.id}
-                                            className="snap-center cursor-pointer"
+                                            className={`snap-center cursor-pointer ${seasonData && seasonData.id === movie.id ? 'ring-2 ring-amber-400 rounded-lg' : ''}`}
                                             onClick={() => handleSetSeason(movie)}
                                         >
                                             <MovieProfile movie={movie} season={true} type="MOVIE" seasonName={data[0].name} />
@@ -330,6 +379,7 @@ const MuviDetail = () => {
                                     <MovieSeasonEpisodes
                                         tvId={data[0].id}
                                         seasonNumber={seasonData.season_number}
+                                        parent={data[0]}
                                     />
                                 </>
                             ) : (

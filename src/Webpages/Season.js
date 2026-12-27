@@ -5,7 +5,7 @@ import 'swiper/swiper-bundle.css'; // Import Swiper styles
 import MovieProfile from '../components/MovieProfile';
 import SeasonDeet from '../components/SeasonDeet';
 import LoadingSpinner from '../components/Spinner';
-import { getEpisode } from '../utils';
+import { getEpisode, EMBED_SANDBOX, setResume } from '../utils';
 import List from '../components/List';
 import MovieSeasonEpisodes from '../components/MovieSeasonEpisodes';
 import { pageview } from '../ga';
@@ -15,14 +15,14 @@ import { pageview } from '../ga';
 
 const Season = () => {
     const location = useLocation();
-    const { param } = location.state || {}; // Destructure param from state
+    const { param, episodeNumber: selectedEpisodeNumber } = location.state || {}; // Destructure param from state
     const { query, zuery } = useParams();
     const [data, setData] = useState([]);
     const [isHeightTwiceWidth, setIsHeightTwiceWidth] = useState(false);
     const [centre, setCentre] = useState(0);
     const [activeMedia, setActiveMedia] = useState(null);
     const [selectedTrailer, setSelectedTrailer] = useState(null);
-    const [selectedServer, setSelectedServer] = useState(null);
+    const [selectedServer, setSelectedServer] = useState('server1');
 
        // Initialize Google Analytics
       useEffect(() => {
@@ -54,8 +54,20 @@ const Season = () => {
     useEffect(() => {
         setActiveMedia(null);
         setSelectedTrailer(null);
-        setSelectedServer(null);
+        setSelectedServer('server1');
     }, [centre]);
+
+    useEffect(() => {
+        if (!data.length || selectedEpisodeNumber == null) return;
+        const index = data.findIndex((ep) => ep.episode_number === selectedEpisodeNumber);
+        if (index !== -1) {
+            setCentre(index);
+            setResume(param?.id ?? query, {
+                season: data[index].season_number,
+                episode: selectedEpisodeNumber,
+            });
+        }
+    }, [data, selectedEpisodeNumber, param, query]);
 
     // Scroll to server selection when a watch movie or watch trailer is selected
     useEffect(() => {
@@ -75,8 +87,8 @@ const Season = () => {
 
     const getEpisodeEmbedSrc = (query, zuery, episodeNumber, server) => (
     server === 'server2'
-        ? `https://www.2embed.cc/embedtv/${param.id}&s=${zuery}&e=${episodeNumber}`
-        : `https://vsembed.ru/embed/${param.id}/${zuery}-${episodeNumber}`
+        ? `https://www.2embed.cc/embedtv/${param?.id ?? query}&s=${zuery}&e=${episodeNumber}`
+        : `https://vsembed.ru/embed/${param?.id ?? query}/${zuery}-${episodeNumber}`
 );
 
 const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSelectedTrailer, setSelectedServer, data, centre, isHeightTwiceWidth }) => {
@@ -104,6 +116,9 @@ const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSel
                             className={`w-full rounded-2xl h-[40vh] ${isHeightTwiceWidth ? 'md:h-[30vh]' : 'md:h-[50vh]'}`}
                             src={`https://www.youtube.com/embed/${selectedTrailer.key}`}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            sandbox={EMBED_SANDBOX}
+                            referrerPolicy="no-referrer"
+                            scrolling="no"
                             allowFullScreen
                             title="Selected Episode Trailer"
                         />
@@ -141,6 +156,9 @@ const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSel
                             className={`w-full rounded-2xl h-[40vh] ${isHeightTwiceWidth ? 'md:h-[30vh]' : 'md:h-[50vh]'}`}
                             src={embedSrc}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            sandbox={selectedServer === 'server2' ? undefined : EMBED_SANDBOX}
+                            referrerPolicy="no-referrer"
+                            scrolling="no"
                             allowFullScreen
                             title="Episode Player"
                         />
@@ -216,7 +234,7 @@ const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSel
                                     <div
                                         key={movie.id}
                                         className="snap-center cursor-pointer"
-                                        onClick={isReleased ? () => setCentre(index) : undefined}
+                                        onClick={isReleased ? () => { setCentre(index); setResume(param?.id ?? query, { season: data[index].season_number, episode: data[index].episode_number }); } : undefined}
                                     >
                                         <MovieProfile movie={movie} isReleased={isReleased} type="EPISODE" episodeNumber={index + 1} />
                                     </div>
@@ -228,7 +246,7 @@ const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSel
 
                 {/* Right: Episode Table */}
                 <div className="w-full px-3 md:max-w-[48%]">
-                    <MovieSeasonEpisodes tvId={query} seasonNumber={zuery} />
+                    <MovieSeasonEpisodes tvId={query} seasonNumber={zuery} parent={param} />
                 </div>
             </div>
 
@@ -248,7 +266,7 @@ const SeasonMediaPanel = ({ activeMedia, selectedServer, selectedTrailer, setSel
 
             {/* Uncomment this section if you want to show a list of recommended items */}
             <div>
-                <List items={param.seasons} head={`Seasons`} parent={param} />
+                <List items={param?.seasons || []} head={`Seasons`} parent={param} />
             </div>
         </div>
     );

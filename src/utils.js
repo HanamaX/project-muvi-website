@@ -209,6 +209,30 @@ async function getEpisode(id , season) {
     }
 }
 
+// IFRAME SANDBOX SECTION
+const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-presentation allow-pointer-lock';
+
+// RESUME STATE SECTION
+const RESUME_PREFIX = 'muvi_resume_';
+
+function setResume(tvId, { season, episode }) {
+    try {
+        localStorage.setItem(RESUME_PREFIX + tvId, JSON.stringify({ season, episode }));
+    } catch (error) {
+        console.error('Error saving resume state:', error);
+    }
+}
+
+function getResume(tvId) {
+    try {
+        const raw = localStorage.getItem(RESUME_PREFIX + tvId);
+        return raw ? JSON.parse(raw) : null;
+    } catch (error) {
+        console.error('Error reading resume state:', error);
+        return null;
+    }
+}
+
 // SEASON TRAILER SECTION
 async function getSeasonTrailer(id , season) {
     try {
@@ -231,4 +255,4 @@ async function getSeasonTrailer(id , season) {
     }
 }
 
-export { fetchHomeData , getByName, fetchMoviesData, fetchTvShowsData, fetchUpcomingData , fetchSingleData , getEpisode ,getSeasonTrailer};
+export { fetchHomeData , getByName, fetchMoviesData, fetchTvShowsData, fetchUpcomingData , fetchSingleData , getEpisode ,getSeasonTrailer, EMBED_SANDBOX, setResume, getResume};
